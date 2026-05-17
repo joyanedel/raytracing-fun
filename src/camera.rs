@@ -1,5 +1,7 @@
 use std::fs;
 
+use rand::{RngExt, distr::{Uniform}};
+use rand_distr::Normal;
 use crate::{
     structs::{Interval, Point, RGB, Ray, Vector},
     traits::Hittable,
@@ -31,11 +33,29 @@ pub struct Camera {
 
     viewport_upper_left: Point,
     pixel_upper_left: Point,
+    samples_per_pixel: usize,
 }
 
 impl Camera {
     pub fn from(aspect_ratio: f64, image_width: usize) -> Self {
-        let mut s = Self { aspect_ratio, image_width, image_height: 0, real_aspect_ratio: 0.0, position: Point(0.0, 0.0, 0.0), viewport_width: 0.0, viewport_height: 0.0, focal_distance: 0.0, viewport_position: Point(0.0, 0.0, 0.0), viewport_horizontal: Vector(0.0, 0.0, 0.0), viewport_vertical: Vector(0.0, 0.0, 0.0), pixel_to_viewport_horizontal_delta: Vector(0.0, 0.0, 0.0), pixel_to_viewport_vertical_delta: Vector(0.0, 0.0, 0.0), viewport_upper_left: Point(0.0, 0.0, 0.0), pixel_upper_left: Point(0.0, 0.0, 0.0) };
+        let mut s = Self {
+            aspect_ratio,
+            image_width,
+            image_height: 0,
+            real_aspect_ratio: 0.0,
+            position: Point(0.0, 0.0, 0.0),
+            viewport_width: 0.0,
+            viewport_height: 0.0,
+            focal_distance: 0.0,
+            viewport_position: Point(0.0, 0.0, 0.0),
+            viewport_horizontal: Vector(0.0, 0.0, 0.0),
+            viewport_vertical: Vector(0.0, 0.0, 0.0),
+            pixel_to_viewport_horizontal_delta: Vector(0.0, 0.0, 0.0),
+            pixel_to_viewport_vertical_delta: Vector(0.0, 0.0, 0.0),
+            viewport_upper_left: Point(0.0, 0.0, 0.0),
+            pixel_upper_left: Point(0.0, 0.0, 0.0),
+            samples_per_pixel: 9
+        };
         s.initialize();
         s
     }
@@ -61,15 +81,33 @@ impl Camera {
                     direction: ray_direction,
                 };
 
-                let ray_color = self.ray_color(&ray, &world);
-                // buffer.extend_from_slice(&vec![ray_color.0, ray_color.1, ray_color.2]);
-                buffer.push(ray_color.0);
-                buffer.push(ray_color.1);
-                buffer.push(ray_color.2);
+                let mut r = 0.0;
+                let mut g = 0.0;
+                let mut b = 0.0;
+                let mut rng = rand::rng();
+                // let distribution = Uniform::new(-0.5, 0.5).unwrap();
+                let distribution = Normal::new(0.0, 0.25).unwrap();
+                for _ in 0..self.samples_per_pixel {
+                    let x_delta = rng.sample(distribution);
+                    let y_delta = rng.sample(distribution);
+                    // println!("{}, {}", x_delta, y_delta);
+                    let local_ray_direction = ray_direction + x_delta * self.pixel_to_viewport_horizontal_delta + y_delta * self.pixel_to_viewport_vertical_delta;
+                    let ray_color = self.ray_color(&Ray { origin: ray.origin, direction: local_ray_direction }, &world);
+                    r += ray_color.0 as f64;
+                    g += ray_color.1 as f64;
+                    b += ray_color.2 as f64;
+                }
+
+                // let ray_color = self.ray_color(&ray, &world);
+
+                // write color
+                buffer.push((r / self.samples_per_pixel as f64) as u8);
+                buffer.push((g / self.samples_per_pixel as f64) as u8);
+                buffer.push((b / self.samples_per_pixel as f64) as u8);
             }
         }
 
-        fs::write("test.ppm", buffer);
+        let _ = fs::write("test.ppm", buffer);
     }
     fn initialize(&mut self) {
         self.image_height = (self.image_width as f64 / self.aspect_ratio) as usize;
@@ -84,13 +122,16 @@ impl Camera {
         // deltas
         self.viewport_horizontal = Vector(self.viewport_width, 0.0, 0.0);
         self.viewport_vertical = Vector(0.0, -self.viewport_height, 0.0);
-        self.pixel_to_viewport_horizontal_delta = self.viewport_horizontal / self.image_width as f64;
+        self.pixel_to_viewport_horizontal_delta =
+            self.viewport_horizontal / self.image_width as f64;
         self.pixel_to_viewport_vertical_delta = self.viewport_vertical / self.image_height as f64;
 
         // start points
-        self.viewport_upper_left = self.viewport_position - self.viewport_horizontal / 2.0 - self.viewport_vertical / 2.0;
-        self.pixel_upper_left = self.viewport_upper_left + 0.5 * (self.pixel_to_viewport_horizontal_delta + self.pixel_to_viewport_vertical_delta);
-
+        self.viewport_upper_left =
+            self.viewport_position - self.viewport_horizontal / 2.0 - self.viewport_vertical / 2.0;
+        self.pixel_upper_left = self.viewport_upper_left
+            + 0.5
+                * (self.pixel_to_viewport_horizontal_delta + self.pixel_to_viewport_vertical_delta);
     }
     fn ray_color(&self, ray: &Ray, world: &Vec<&dyn Hittable>) -> RGB {
         let mut t = 20.0;

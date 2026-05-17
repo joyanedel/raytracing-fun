@@ -1,6 +1,4 @@
-use std::fs;
-
-use crate::{camera::Camera, objects::sphere::Circle, structs::{Interval, Point, RGB, Ray, Vector}, traits::Hittable};
+use crate::{camera::Camera, objects::sphere::Circle, structs::Point, traits::Hittable};
 
 mod structs;
 mod traits;
