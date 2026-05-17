@@ -1,6 +1,16 @@
 use std::ops::{Add, Div, Mul, Sub};
 
-pub struct RGB(pub u8, pub u8, pub u8);
+/// RGB struct to store values that represent a RGB triplet
+/// 
+/// Range: 0-255
+pub struct RGB(
+    /// Red value
+    pub u8,
+    /// Green value
+    pub u8,
+    /// Blue value
+    pub u8
+);
 #[derive(Clone, Copy, Debug)]
 pub struct Point(pub f64, pub f64, pub f64);
 #[derive(Clone, Copy, Debug)]
@@ -17,6 +27,8 @@ pub struct HitRecord {
     pub t: f64,
     pub frontal_face: bool
 }
+
+pub struct Interval(pub f64, pub f64);
 
 // point operations
 impl Point {
@@ -120,4 +132,28 @@ impl HitRecord {
         self.frontal_face = ray.direction.dot_product(&outward_normal) < 0.0;
         self.normal = if self.frontal_face { *outward_normal } else { -1.0 * *outward_normal }
     }
+}
+
+// interval
+impl Default for Interval {
+    fn default() -> Self {
+        Self(f64::NEG_INFINITY, f64::INFINITY)
+    }
+}
+
+impl Interval {
+    pub fn contains(&self, value: f64) -> bool {
+        self.0 <= value && value <= self.1
+    }
+
+    pub fn surrounds(&self, value: f64) -> bool {
+        self.0 < value && value <= self.1
+    }
+
+    pub fn size(&self) -> f64 {
+        self.1 - self.0
+    }
+
+    pub const EMPTY: Self = Self(f64::INFINITY, f64::NEG_INFINITY);
+    pub const UNIVERSE: Self = Self(f64::NEG_INFINITY, f64::INFINITY);
 }

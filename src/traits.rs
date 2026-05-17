@@ -1,5 +1,5 @@
-use crate::structs::{HitRecord, Ray};
+use crate::structs::{HitRecord, Interval, Ray};
 
 pub trait Hittable {
-    fn find_first_hit(&self, ray: &Ray, t_min: f64, t_max: f64) -> Option<HitRecord>;
+    fn find_first_hit(&self, ray: &Ray, interval: Interval) -> Option<HitRecord>;
 }

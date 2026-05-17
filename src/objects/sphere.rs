@@ -1,5 +1,5 @@
 use crate::{
-    structs::{HitRecord, Point},
+    structs::{HitRecord, Interval, Point},
     traits::Hittable,
 };
 
@@ -12,8 +12,7 @@ impl Hittable for Circle {
     fn find_first_hit(
         &self,
         ray: &crate::structs::Ray,
-        t_min: f64,
-        t_max: f64,
+        interval: Interval
     ) -> Option<crate::structs::HitRecord> {
         let oc = ray.origin.vector_to(self.center);
         let a = ray.direction.inner_dot_product();
@@ -27,9 +26,9 @@ impl Hittable for Circle {
 
         let sqrt_discriminant = discriminant.sqrt();
         let root = (h - sqrt_discriminant) / a;
-        if root <= t_min || t_max <= root  {
+        if !interval.surrounds(root)  {
             let root = (h + sqrt_discriminant) / a;
-            if (root <= t_min || t_max <= root) {
+            if !interval.surrounds(root) {
                 return None;
             }
         }
