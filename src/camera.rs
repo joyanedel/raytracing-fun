@@ -1,11 +1,11 @@
 use std::fs;
 
-use rand::{RngExt, distr::{Uniform}};
-use rand_distr::Normal;
 use crate::{
     structs::{Interval, Point, RGB, Ray, Vector},
     traits::Hittable,
 };
+use rand::{RngExt, distr::Uniform};
+use rand_distr::Normal;
 
 pub struct Camera {
     // pub attributes
@@ -34,6 +34,9 @@ pub struct Camera {
     viewport_upper_left: Point,
     pixel_upper_left: Point,
     samples_per_pixel: usize,
+
+    // ray settings
+    ray_max_depth: usize,
 }
 
 impl Camera {
@@ -54,7 +57,8 @@ impl Camera {
             pixel_to_viewport_vertical_delta: Vector(0.0, 0.0, 0.0),
             viewport_upper_left: Point(0.0, 0.0, 0.0),
             pixel_upper_left: Point(0.0, 0.0, 0.0),
-            samples_per_pixel: 9
+            samples_per_pixel: 9,
+            ray_max_depth: 10,
         };
         s.initialize();
         s
@@ -90,20 +94,32 @@ impl Camera {
                 for _ in 0..self.samples_per_pixel {
                     let x_delta = rng.sample(distribution);
                     let y_delta = rng.sample(distribution);
-                    // println!("{}, {}", x_delta, y_delta);
-                    let local_ray_direction = ray_direction + x_delta * self.pixel_to_viewport_horizontal_delta + y_delta * self.pixel_to_viewport_vertical_delta;
-                    let ray_color = self.ray_color(&Ray { origin: ray.origin, direction: local_ray_direction }, &world);
+
+                    let local_ray_direction = ray_direction
+                        + x_delta * self.pixel_to_viewport_horizontal_delta
+                        + y_delta * self.pixel_to_viewport_vertical_delta;
+                    let ray_color = self.ray_color(
+                        &Ray {
+                            origin: ray.origin,
+                            direction: local_ray_direction,
+                        },
+                        &world,
+                        0,
+                    );
                     r += ray_color.0 as f64;
                     g += ray_color.1 as f64;
                     b += ray_color.2 as f64;
                 }
 
-                // let ray_color = self.ray_color(&ray, &world);
-
                 // write color
-                buffer.push((r / self.samples_per_pixel as f64) as u8);
-                buffer.push((g / self.samples_per_pixel as f64) as u8);
-                buffer.push((b / self.samples_per_pixel as f64) as u8);
+                self.write_color(
+                    RGB(
+                        (r / self.samples_per_pixel as f64) as u8,
+                        (g / self.samples_per_pixel as f64) as u8,
+                        (b / self.samples_per_pixel as f64) as u8,
+                    ),
+                    &mut buffer,
+                );
             }
         }
 
@@ -133,40 +149,56 @@ impl Camera {
             + 0.5
                 * (self.pixel_to_viewport_horizontal_delta + self.pixel_to_viewport_vertical_delta);
     }
-    fn ray_color(&self, ray: &Ray, world: &Vec<&dyn Hittable>) -> RGB {
+
+    fn ray_color(&self, ray: &Ray, world: &Vec<&dyn Hittable>, current_depth: usize) -> RGB {
+        if current_depth >= self.ray_max_depth {
+            return RGB(0, 0, 0);
+        }
+
         let mut t = 20.0;
-        let mut ray_hit = false;
-        let mut normal = Vector(0.0, 0.0, 0.0);
+        let mut object_hit = None;
         for &obj in world {
-            let hit = obj.find_first_hit(&ray, Interval(0.0, t));
+            let hit = obj.find_first_hit(&ray, Interval(0.001, t));
             if let Some(h) = hit
                 && h.t < t
             {
                 t = h.t;
-                ray_hit = true;
-                normal = h.normal;
+                object_hit = Some(h);
             }
         }
 
-        if ray_hit {
-            // let n = ray.at(t).vector_from(ray.origin).unit_vector();
-            let r = 0.5 * (normal.0 + 1.0) * 255.0;
-            let g = 0.5 * (normal.1 + 1.0) * 255.0;
-            let b = 0.5 * (normal.2 + 1.0) * 255.0;
-            return RGB(r as u8, g as u8, b as u8);
-            // return RGB(255, 0, 0);
-        }
+        if let Some(hit) = object_hit {
+            // generate a random normal vector
+            let random_unit_vector = hit.normal + Vector::random_unit_vector();
+            let new_unit_direction = if hit.normal.dot_product(&random_unit_vector) > 0.0 {
+                random_unit_vector
+            } else {
+                -1.0 * random_unit_vector
+            };
 
-        // return RGB(0,0,0);
+            let new_ray_color = self.ray_color(
+                &Ray {
+                    origin: hit.point,
+                    direction: new_unit_direction,
+                },
+                world,
+                current_depth + 1,
+            );
+
+            return 0.5 * new_ray_color;
+        }
 
         let unit_direction = ray.direction.unit_vector();
         let alpha = 0.5 * (unit_direction.1 + 1.0);
         let beta = 1.0 - alpha;
 
-        let r = (beta + alpha * 0.5) * 255.0;
-        let g = (beta + alpha * 0.7) * 255.0;
-        let b = (beta + alpha * 1.0) * 255.0;
+        beta * RGB(255, 255, 255) + alpha * RGB(127, 178, 255)
+    }
 
-        RGB(r as u8, g as u8, b as u8)
+    fn write_color(&self, color: RGB, buffer: &mut Vec<u8>) {
+        let new_color = color.linear_to_gamma();
+        buffer.push(new_color.0);
+        buffer.push(new_color.1);
+        buffer.push(new_color.2);
     }
 }
